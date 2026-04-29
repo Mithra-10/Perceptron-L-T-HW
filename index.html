@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Perceptron L vs T</title>
+
+    <link rel="stylesheet" href="https://pyscript.net/releases/2026.3.1/core.css">
+    <script type="module" src="https://pyscript.net/releases/2026.3.1/core.js"></script>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background: #f0f2f5;
+            padding: 20px;
+        }
+
+        h1 {
+            color: #2c3e50;
+        }
+
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(4, 60px);
+            gap: 8px;
+            justify-content: center;
+            margin: 25px auto;
+            background: white;
+            padding: 15px;
+            border-radius: 10px;
+            width: fit-content;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+        }
+
+        .pixel {
+            width: 60px;
+            height: 60px;
+            background: #fafafa;
+            border: 1px solid #ccc;
+            cursor: pointer;
+            border-radius: 5px;
+        }
+
+        .pixel.active {
+            background: #2c3e50;
+        }
+
+        button {
+            padding: 10px 15px;
+            margin: 5px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .blue {
+            background: #3498db;
+            color: white;
+        }
+
+        .green {
+            background: #27ae60;
+            color: white;
+        }
+
+        .purple {
+            background: #9b59b6;
+            color: white;
+        }
+
+        .yellow {
+            background: #f1c40f;
+            color: black;
+        }
+
+        .red {
+            background: #e74c3c;
+            color: white;
+        }
+
+        #status {
+            font-size: 20px;
+            font-weight: bold;
+            margin-top: 20px;
+            color: #2c3e50;
+        }
+
+        #log {
+            margin-top: 10px;
+            color: #555;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>Perceptron Classifier: L vs T</h1>
+    <p>Draw an <b>L</b> or a <b>T</b> on the 4x4 grid.</p>
+
+    <div id="grid">
+        <div class="pixel" id="p0"></div>
+        <div class="pixel" id="p1"></div>
+        <div class="pixel" id="p2"></div>
+        <div class="pixel" id="p3"></div>
+
+        <div class="pixel" id="p4"></div>
+        <div class="pixel" id="p5"></div>
+        <div class="pixel" id="p6"></div>
+        <div class="pixel" id="p7"></div>
+
+        <div class="pixel" id="p8"></div>
+        <div class="pixel" id="p9"></div>
+        <div class="pixel" id="p10"></div>
+        <div class="pixel" id="p11"></div>
+
+        <div class="pixel" id="p12"></div>
+        <div class="pixel" id="p13"></div>
+        <div class="pixel" id="p14"></div>
+        <div class="pixel" id="p15"></div>
+    </div>
+
+    <button class="blue" id="addL">Annotate as L</button>
+    <button class="blue" id="addT">Annotate as T</button>
+    <br>
+    <button class="purple" id="generate">Generate 100 Samples</button>
+    <button class="green" id="train">Train Model</button>
+    <button class="yellow" id="predict">Classify Current Grid</button>
+    <button class="red" id="clear">Clear</button>
+
+    <div id="status">Ready</div>
+    <div id="log">Samples Collected: 0</div>
+
+    <script type="py">
+from js import document
+from pyodide.ffi import create_proxy
+import random
+
+training_data = []
+weights = [0] * 16
+bias = 0
+learning_rate = 0.1
+
+def get_pixels():
+    pixels = []
+    for i in range(16):
+        pixel = document.getElementById(f"p{i}")
+        if pixel.classList.contains("active"):
+            pixels.append(1)
+        else:
+            pixels.append(0)
+    return pixels
+
+def update_log():
+    document.getElementById("log").innerText = f"Samples Collected: {len(training_data)}"
+
+def clear_grid(event=None):
+    for i in range(16):
+        document.getElementById(f"p{i}").classList.remove("active")
+
+def toggle_pixel(event):
+    event.target.classList.toggle("active")
+
+def add_sample(label):
+    data = get_pixels()
+    training_data.append((data, label))
+    update_log()
+    clear_grid()
+
+    if label == 1:
+        document.getElementById("status").innerText = "Saved sample as L."
+    else:
+        document.getElementById("status").innerText = "Saved sample as T."
+
+def add_l(event):
+    add_sample(1)
+
+def add_t(event):
+    add_sample(0)
+
+def add_noise(pattern):
+    noisy = pattern[:]
+    flips = random.randint(1, 2)
+
+    for i in range(flips):
+        index = random.randint(0, 15)
+        if noisy[index] == 1:
+            noisy[index] = 0
+        else:
+            noisy[index] = 1
+
+    return noisy
+
+def generate_samples(event):
+    base_l = [
+        1,0,0,0,
+        1,0,0,0,
+        1,0,0,0,
+        1,1,1,1
+    ]
+
+    base_t = [
+        1,1,1,1,
+        0,1,1,0,
+        0,1,1,0,
+        0,1,1,0
+    ]
+
+    for i in range(50):
+        training_data.append((add_noise(base_l), 1))
+        training_data.append((add_noise(base_t), 0))
+
+    update_log()
+    document.getElementById("status").style.color = "#2c3e50"
+    document.getElementById("status").innerText = "100 training samples generated."
+
+def train_model(event):
+    global weights, bias
+
+    if len(training_data) < 10:
+        document.getElementById("status").innerText = "Please add or generate more data first."
+        return
+
+    for epoch in range(100):
+        for inputs, label in training_data:
+            total = bias
+
+            for i in range(16):
+                total += inputs[i] * weights[i]
+
+            if total > 0:
+                prediction = 1
+            else:
+                prediction = 0
+
+            error = label - prediction
+
+            if error != 0:
+                for i in range(16):
+                    weights[i] += learning_rate * error * inputs[i]
+
+                bias += learning_rate * error
+
+    document.getElementById("status").style.color = "#2c3e50"
+    document.getElementById("status").innerText = "Training complete."
+
+def predict_grid(event):
+    inputs = get_pixels()
+    total = bias
+
+    for i in range(16):
+        total += inputs[i] * weights[i]
+
+    if total > 0:
+        result = "L"
+        document.getElementById("status").style.color = "#2980b9"
+    else:
+        result = "T"
+        document.getElementById("status").style.color = "#c0392b"
+
+    document.getElementById("status").innerText = "Prediction: " + result
+
+for i in range(16):
+    pixel = document.getElementById(f"p{i}")
+    pixel.addEventListener("click", create_proxy(toggle_pixel))
+
+document.getElementById("addL").addEventListener("click", create_proxy(add_l))
+document.getElementById("addT").addEventListener("click", create_proxy(add_t))
+document.getElementById("generate").addEventListener("click", create_proxy(generate_samples))
+document.getElementById("train").addEventListener("click", create_proxy(train_model))
+document.getElementById("predict").addEventListener("click", create_proxy(predict_grid))
+document.getElementById("clear").addEventListener("click", create_proxy(clear_grid))
+    </script>
+
+</body>
+</html>
